@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { canManage, getContext } from "@/lib/organization";
-const schema = z.object({ name: z.string().trim().min(1).max(160).optional(), description: z.string().max(4000).nullable().optional(), assetTag: z.string().trim().min(2).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(), serialNumber: z.string().trim().max(120).nullable().optional(), categoryId: z.string().nullable().optional(), locationId: z.string().nullable().optional(), custodianName: z.string().max(120).nullable().optional(), condition: z.enum(["GOOD","DAMAGED","UNDER_REPAIR","MISSING","DISPOSED"]).optional(), quantity: z.coerce.number().int().min(1).max(100000).optional(), quantityGood: z.coerce.number().int().min(0).optional(), quantityDamaged: z.coerce.number().int().min(0).optional(), quantityUnaccounted: z.coerce.number().int().min(0).optional(), purchaseDate: z.string().nullable().optional(), purchaseCost: z.coerce.number().min(0).nullable().optional(), supplier: z.string().max(160).nullable().optional(), warrantyExpiry: z.string().nullable().optional(), notes: z.string().max(4000).nullable().optional(), publicEnabled: z.boolean().optional(), publicDescription: z.string().max(500).nullable().optional() });
+import { assetUpdateSchema } from "@/lib/asset-schema";
 
 function toAuditValue(value: unknown): Prisma.InputJsonValue | null {
   if (value == null) return null;
@@ -37,9 +36,7 @@ export async function GET(
       auditLogs: {
         orderBy: { createdAt: "desc" },
         take: 100,
-        include: {
-          actor: { select: { name: true, email: true } },
-        },
+        include: { actor: { select: { name: true, email: true } } },
       },
     },
   });
@@ -48,6 +45,7 @@ export async function GET(
   }
   return NextResponse.json({ asset });
 }
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -69,7 +67,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Asset not found." }, { status: 404 });
   }
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const parsed = assetUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid data." },
@@ -83,6 +81,19 @@ export async function PATCH(
     if (key in data) {
       update[key] = data[key] ? new Date(data[key] as string) : null;
     }
+  }
+  // Blank foreign keys and optional text are stored as NULL, not "".
+  for (const key of [
+    "categoryId",
+    "locationId",
+    "description",
+    "serialNumber",
+    "custodianName",
+    "supplier",
+    "notes",
+    "publicDescription",
+  ] as const) {
+    if (key in update && !update[key]) update[key] = null;
   }
 
   if (data.categoryId) {
@@ -132,10 +143,7 @@ export async function PATCH(
       for (const [key, value] of Object.entries(data)) {
         const old = (before as unknown as Record<string, unknown>)[key];
         if (String(old ?? "") !== String(value ?? "")) {
-          changes[key] = {
-            from: toAuditValue(old),
-            to: toAuditValue(value),
-          };
+          changes[key] = { from: toAuditValue(old), to: toAuditValue(value) };
         }
       }
       await tx.auditLog.create({
@@ -167,10 +175,59 @@ export async function PATCH(
         { status: 409 },
       );
     }
-    return NextResponse.json(
-      { error: "Unable to update asset." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Unable to update asset." }, { status: 500 });
   }
 }
-export async function DELETE(_request: Request,{params}:{params:Promise<{id:string}>}){const ctx=await getContext();if("response" in ctx)return ctx.response;if(!["OWNER","ADMIN"].includes(ctx.membership.role))return NextResponse.json({error:"Only an owner or admin can delete assets."},{status:403});const {id}=await params;const before=await prisma.asset.findFirst({where:{id,organizationId:ctx.organization.id}});if(!before)return NextResponse.json({error:"Asset not found."},{status:404});await prisma.$transaction(async tx=>{await tx.auditLog.create({data:{organizationId:ctx.organization.id,actorId:ctx.userId,action:"DELETE",entityType:"ASSET",entityId:id,changes:{before:{name:before.name,assetTag:before.assetTag,condition:before.condition,quantity:before.quantity}}}});await tx.analyticsEvent.create({data:{organizationId:ctx.organization.id,actorId:ctx.userId,eventName:"asset.deleted",properties:{assetId:id}}});await tx.asset.delete({where:{id}})});return NextResponse.json({ok:true});}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const ctx = await getContext();
+  if ("response" in ctx) return ctx.response;
+  if (!["OWNER", "ADMIN"].includes(ctx.membership.role)) {
+    return NextResponse.json(
+      { error: "Only an owner or admin can delete assets." },
+      { status: 403 },
+    );
+  }
+
+  const { id } = await params;
+  const before = await prisma.asset.findFirst({
+    where: { id, organizationId: ctx.organization.id },
+  });
+  if (!before) {
+    return NextResponse.json({ error: "Asset not found." }, { status: 404 });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.auditLog.create({
+      data: {
+        organizationId: ctx.organization.id,
+        actorId: ctx.userId,
+        action: "DELETE",
+        entityType: "ASSET",
+        entityId: id,
+        changes: {
+          before: {
+            name: before.name,
+            assetTag: before.assetTag,
+            condition: before.condition,
+            quantity: before.quantity,
+          },
+        },
+      },
+    });
+    await tx.analyticsEvent.create({
+      data: {
+        organizationId: ctx.organization.id,
+        actorId: ctx.userId,
+        eventName: "asset.deleted",
+        properties: { assetId: id },
+      },
+    });
+    await tx.asset.delete({ where: { id } });
+  });
+
+  return NextResponse.json({ ok: true });
+}

@@ -1,3 +1,15 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-export async function GET(_request: Request,{params}:{params:Promise<{id:string}>}){const {id}=await params;const tag=await prisma.assetTag.findFirst({where:{publicToken:id},include:{asset:true}});if(!tag||!tag.asset.publicEnabled)return NextResponse.json({error:"This asset record is not publicly available."},{status:404});return NextResponse.json({asset:{name:tag.asset.name,assetTag:tag.asset.assetTag,condition:tag.asset.condition,publicDescription:tag.asset.publicDescription}});}
+
+/**
+ * Deprecated: public asset data is served by `/api/public-assets/[token]`.
+ * This duplicate endpoint is kept only to return a clear gone response.
+ */
+export async function GET() {
+  return NextResponse.json(
+    {
+      error: "This endpoint has moved.",
+      message: "Use /api/public-assets/[token] or the /tag/[token] page.",
+    },
+    { status: 410 },
+  );
+}

@@ -126,24 +126,29 @@ export function TaxonomyManager({
       payload[field.key] = value ? value : null;
     }
 
-    const response = await fetch(
-      editing ? `${config.endpoint}/${editing.id}` : config.endpoint,
-      {
-        method: editing ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
+    try {
+      const response = await fetch(
+        editing ? `${config.endpoint}/${editing.id}` : config.endpoint,
+        {
+          method: editing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setFormError(data.error ?? `Could not save ${config.noun}.`);
-      return;
+      if (!response.ok) {
+        setFormError(data.error ?? `Could not save ${config.noun}.`);
+        return;
+      }
+
+      resetForm();
+      router.refresh();
+    } catch {
+      setFormError(`Could not save ${config.noun}. Check your connection and try again.`);
+    } finally {
+      setBusy(false);
     }
-
-    resetForm();
-    router.refresh();
   }
 
   async function remove(item: TaxonomyItem) {
@@ -155,20 +160,25 @@ export function TaxonomyManager({
 
     setDeletingId(item.id);
     setListError("");
-    const response = await fetch(`${config.endpoint}/${item.id}`, {
-      method: "DELETE",
-    });
-    const data = await response.json().catch(() => ({}));
-    setDeletingId(null);
+    try {
+      const response = await fetch(`${config.endpoint}/${item.id}`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setListError(data.error ?? `Could not delete ${config.noun}.`);
-      return;
+      if (!response.ok) {
+        setListError(data.error ?? `Could not delete ${config.noun}.`);
+        return;
+      }
+
+      setConfirmingId(null);
+      if (editing?.id === item.id) resetForm();
+      router.refresh();
+    } catch {
+      setListError(`Could not delete ${config.noun}. Check your connection and try again.`);
+    } finally {
+      setDeletingId(null);
     }
-
-    setConfirmingId(null);
-    if (editing?.id === item.id) resetForm();
-    router.refresh();
   }
 
   return (

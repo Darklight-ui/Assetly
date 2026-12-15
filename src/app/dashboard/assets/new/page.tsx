@@ -1,17 +1,29 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getActiveMembership } from "@/lib/organization";
-import { AssetForm } from "@/components/asset-form";
+import { canManage, requireMembership } from "@/lib/organization";
+import { AssetIntake } from "@/components/asset-intake";
 
 export default async function NewAsset() {
-  const session = await auth();
-  const userId = (session?.user as { id?: string } | undefined)?.id;
-  if (!userId) redirect("/login");
+  const { membership } = await requireMembership();
 
-  const membership = await getActiveMembership(userId);
-  if (!membership) redirect("/register");
+  // The create endpoint rejects read-only roles anyway; showing the permission
+  // message here avoids filling in a whole form that cannot be saved.
+  if (!canManage(membership.role)) {
+    return (
+      <>
+        <Link href="/dashboard/assets" className="text-sm text-slate-400 hover:text-white">
+          ← Back to assets
+        </Link>
+        <section className="mt-6 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-6">
+          <h1 className="text-xl font-semibold">You cannot add assets</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-300">
+            Only owners, admins and asset managers can create asset records. Ask a
+            workspace manager to add this asset.
+          </p>
+        </section>
+      </>
+    );
+  }
 
   const [categories, locations] = await Promise.all([
     prisma.assetCategory.findMany({
@@ -27,20 +39,21 @@ export default async function NewAsset() {
   ]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-5 py-8 lg:px-10">
+    <>
       <Link href="/dashboard/assets" className="text-sm text-slate-400">
         ← Back to assets
       </Link>
       <h1 className="mt-6 text-3xl font-semibold">Add an asset</h1>
       <p className="mt-2 text-sm text-slate-400">
-        Create a traceable record in {membership.organization.name} for
-        equipment, furniture or other physical inventory.
+        Create a traceable record in {membership.organization.name} for equipment,
+        furniture or other physical inventory. Scan a photo or receipt to pre-fill
+        the form, or enter the details manually.
       </p>
-      <AssetForm
-        mode="create"
+      <AssetIntake
         categories={categories}
         locations={locations}
+        currency={membership.organization.currency}
       />
-    </main>
+    </>
   );
 }

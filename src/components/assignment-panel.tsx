@@ -69,43 +69,53 @@ export function AssignmentPanel({
     setFormBusy(true);
     setFormError("");
 
-    const response = await fetch(`/api/assets/${assetId}/assignments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        employeeName: form.employeeName,
-        employeeEmail: form.employeeEmail || null,
-        department: form.department || null,
-        notes: form.notes || null,
-      }),
-    });
-    const data = await response.json().catch(() => ({}));
-    setFormBusy(false);
+    try {
+      const response = await fetch(`/api/assets/${assetId}/assignments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employeeName: form.employeeName,
+          employeeEmail: form.employeeEmail || null,
+          department: form.department || null,
+          notes: form.notes || null,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setFormError(data.error ?? "Could not check out the asset.");
-      return;
+      if (!response.ok) {
+        setFormError(data.error ?? "Could not check out the asset.");
+        return;
+      }
+
+      setOpen(false);
+      setForm(emptyForm);
+      router.refresh();
+    } catch {
+      setFormError("Could not check out the asset. Check your connection and try again.");
+    } finally {
+      setFormBusy(false);
     }
-
-    setOpen(false);
-    setForm(emptyForm);
-    router.refresh();
   }
 
   async function checkIn(assignmentId: string) {
     setCheckInId(assignmentId);
     setListError("");
-    const response = await fetch(`/api/assignments/${assignmentId}`, {
-      method: "PATCH",
-    });
-    const data = await response.json().catch(() => ({}));
-    setCheckInId(null);
+    try {
+      const response = await fetch(`/api/assignments/${assignmentId}`, {
+        method: "PATCH",
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setListError(data.error ?? "Could not check in the asset.");
-      return;
+      if (!response.ok) {
+        setListError(data.error ?? "Could not check in the asset.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setListError("Could not check in the asset. Check your connection and try again.");
+    } finally {
+      setCheckInId(null);
     }
-    router.refresh();
   }
 
   return (

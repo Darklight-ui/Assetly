@@ -4,21 +4,37 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  BarChart3,
   Boxes,
   FolderTree,
+  History,
+  LogOut,
   MapPin,
   Menu,
   PackageCheck,
   QrCode,
+  Sparkles,
   X,
+  type LucideIcon,
 } from "lucide-react";
+import { signOutAction } from "@/lib/actions";
 
-const links = [
+type NavLink = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  exact?: boolean;
+};
+
+const links: NavLink[] = [
   { href: "/dashboard", label: "Overview", icon: Boxes, exact: true },
   { href: "/dashboard/assets", label: "Assets", icon: PackageCheck },
   { href: "/dashboard/categories", label: "Categories", icon: FolderTree },
   { href: "/dashboard/locations", label: "Locations", icon: MapPin },
   { href: "/dashboard/tags", label: "QR labels", icon: QrCode },
+  { href: "/dashboard/insights", label: "AI insights", icon: Sparkles },
+  { href: "/dashboard/reports", label: "Reports", icon: BarChart3 },
+  { href: "/dashboard/audit", label: "Audit log", icon: History },
 ];
 
 export function MobileDashboardNav() {
@@ -66,6 +82,14 @@ export function MobileDashboardNav() {
               </Link>
             );
           })}
+          <form action={signOutAction} className="mt-1 border-t border-white/[.07] pt-1">
+            <button
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-slate-400 hover:bg-white/[.05] hover:text-white"
+            >
+              <LogOut size={17} />
+              Sign out
+            </button>
+          </form>
         </nav>
       )}
     </div>

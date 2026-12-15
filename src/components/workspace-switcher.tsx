@@ -26,19 +26,25 @@ export function WorkspaceSwitcher({
     setBusy(true);
     setError("");
 
-    const response = await fetch("/api/organization/active", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ organizationId }),
-    });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
+    try {
+      const response = await fetch("/api/organization/active", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setError(data.error ?? "Could not switch workspace.");
-      return;
+      if (!response.ok) {
+        setError(data.error ?? "Could not switch workspace.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Could not switch workspace. Check your connection and try again.");
+    } finally {
+      // Always release the control, even when the request rejects offline.
+      setBusy(false);
     }
-    router.refresh();
   }
 
   if (workspaces.length < 2) {
