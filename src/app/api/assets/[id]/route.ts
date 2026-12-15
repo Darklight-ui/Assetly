@@ -45,7 +45,6 @@ export async function GET(
   }
   return NextResponse.json({ asset });
 }
-
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
