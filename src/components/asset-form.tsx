@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2, Sparkles, Wand2 } from "lucide-react";
+import { currencySymbol } from "@/lib/format";
 
 export type AssetFormValues = {
   name: string;
@@ -52,26 +54,93 @@ const conditions = ["GOOD", "DAMAGED", "UNDER_REPAIR", "MISSING", "DISPOSED"];
 const inputClass =
   "mt-2 w-full rounded-xl border border-white/10 bg-black/20 px-3.5 py-3 text-sm text-white outline-none focus:border-blue-400";
 
+type ClassificationState = {
+  reason: string;
+  source: string;
+  suggestedCategoryName: string | null;
+};
+
 export function AssetForm({
   mode,
   assetId,
   initial,
   categories = [],
   locations = [],
+  prefill = null,
+  currency = "NGN",
 }: {
   mode: "create" | "edit";
   assetId?: string;
   initial?: Partial<AssetFormValues>;
   categories?: { id: string; name: string }[];
   locations?: { id: string; name: string }[];
+  prefill?: Partial<AssetFormValues> | null;
+  currency?: string;
 }) {
+  const money = currencySymbol(currency);
   const [values, setValues] = useState<AssetFormValues>({
     ...emptyAssetFormValues,
     ...initial,
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestion, setSuggestion] = useState<ClassificationState | null>(null);
   const router = useRouter();
+
+  // Merge values extracted from a photo or receipt. Never overwrites a field
+  // the model could not read, so a partial extraction is always safe.
+  useEffect(() => {
+    if (!prefill) return;
+    const updates: Record<string, string> = {};
+    (Object.keys(prefill) as (keyof AssetFormValues)[]).forEach((key) => {
+      const value = prefill[key];
+      if (typeof value !== "string" || value === "") return;
+      if (values[key] === value) return;
+      updates[key] = value;
+    });
+    if (Object.keys(updates).length) {
+      setValues((previous) => ({ ...previous, ...(updates as Partial<AssetFormValues>) }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
+
+  async function suggestClassification() {
+    const name = values.name.trim();
+    if (name.length < 2) {
+      setError("Enter an asset name before asking for a category suggestion.");
+      return;
+    }
+    setError("");
+    setSuggesting(true);
+    try {
+      const response = await fetch("/api/ai/classify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description: values.description }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data.error ?? "Could not suggest a category.");
+        return;
+      }
+      const classification = data.classification ?? {};
+      setValues((previous) => ({
+        ...previous,
+        categoryId: classification.categoryId ?? previous.categoryId,
+        locationId: classification.locationId ?? previous.locationId,
+      }));
+      setSuggestion({
+        reason: classification.reason ?? "No confident match.",
+        source: data.source === "ai" ? "AI" : "Keyword match",
+        suggestedCategoryName: classification.suggestedCategoryName ?? null,
+      });
+    } catch {
+      setError("The suggestion request failed. Check your connection and try again.");
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
   function setField<K extends keyof AssetFormValues>(
     key: K,
@@ -152,24 +221,29 @@ export function AssetForm({
     };
 
     setBusy(true);
-    const response = await fetch(
-      mode === "edit" ? `/api/assets/${assetId}` : "/api/assets",
-      {
-        method: mode === "edit" ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
+    try {
+      const response = await fetch(
+        mode === "edit" ? `/api/assets/${assetId}` : "/api/assets",
+        {
+          method: mode === "edit" ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setError(data.error ?? "Could not save asset.");
-      return;
+      if (!response.ok) {
+        setError(data.error ?? "Could not save asset.");
+        return;
+      }
+
+      router.push(`/dashboard/assets/${data.asset.id}`);
+      router.refresh();
+    } catch {
+      setError("Could not save asset. Check your connection and try again.");
+    } finally {
+      setBusy(false);
     }
-
-    router.push(`/dashboard/assets/${data.asset.id}`);
-    router.refresh();
   }
 
   return (
@@ -223,22 +297,24 @@ export function AssetForm({
             ))}
           </select>
         </label>
-        <label className="block text-sm text-slate-300">
-          Category
-          <select
-            name="categoryId"
-            value={values.categoryId}
-            onChange={change}
-            className={inputClass}
-          >
-            <option value="">Uncategorized</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <label className="block text-sm text-slate-300">
+            Category
+            <select
+              name="categoryId"
+              value={values.categoryId}
+              onChange={change}
+              className={inputClass}
+            >
+              <option value="">Uncategorized</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label className="block text-sm text-slate-300">
           Location
           <select
@@ -266,6 +342,46 @@ export function AssetForm({
             placeholder="Optional description, model or distinguishing details"
           />
         </label>
+
+        <div className="sm:col-span-2">
+          <button
+            type="button"
+            disabled={suggesting}
+            onClick={() => void suggestClassification()}
+            className="inline-flex items-center gap-2 rounded-xl border border-blue-400/30 bg-blue-500/10 px-4 py-2.5 text-sm font-medium text-blue-300 hover:bg-blue-500/15 disabled:opacity-60"
+          >
+            {suggesting ? (
+              <Loader2 className="animate-spin" size={15} />
+            ) : (
+              <Sparkles size={15} />
+            )}
+            {suggesting ? "Suggesting…" : "Suggest category & location"}
+          </button>
+
+          {suggestion && (
+            <div className="mt-3 rounded-xl border border-white/[.08] bg-black/20 p-4">
+              <p className="text-sm text-slate-300">
+                <span className="rounded-md bg-white/[.06] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-400">
+                  {suggestion.source}
+                </span>
+                <span className="ml-2">{suggestion.reason}</span>
+              </p>
+              {suggestion.suggestedCategoryName && (
+                <p className="mt-2 text-xs text-slate-500">
+                  No existing category matches. You could create “
+                  {suggestion.suggestedCategoryName}” in Categories first, then pick it
+                  here.
+                </p>
+              )}
+              {!suggestion.suggestedCategoryName && (
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                  <Wand2 size={13} />
+                  Applied to the fields above. You can still change them before saving.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="grid gap-5 rounded-2xl border border-white/[.08] bg-[#0d121d] p-5 sm:grid-cols-2">
@@ -312,7 +428,7 @@ export function AssetForm({
         <h2 className="font-semibold sm:col-span-2">Purchase and warranty</h2>
         <Field
           name="purchaseCost"
-          label="Purchase cost (₦)"
+          label={`Purchase cost (${money})`}
           value={values.purchaseCost}
           change={change}
           type="number"

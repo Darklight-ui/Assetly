@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft, History, QrCode } from "lucide-react";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { canAdminister, canManage, getActiveMembership } from "@/lib/organization";
+import { canAdminister, canManage, requireMembership } from "@/lib/organization";
 import {
   ConditionQuickActions,
   DeleteAssetButton,
 } from "./asset-actions";
 import { AssignmentPanel } from "@/components/assignment-panel";
 import { MaintenancePanel } from "@/components/maintenance-panel";
+import { formatMoney } from "@/lib/format";
 
 function dateInputValue(date: Date | null) {
   if (!date) return "";
@@ -24,13 +24,8 @@ export default async function AssetDetail({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await auth();
-  const userId = (session?.user as { id?: string } | undefined)?.id;
-  if (!userId) redirect("/login");
-
-  const membership = await getActiveMembership(userId);
-  if (!membership) redirect("/register");
-
+  const { membership } = await requireMembership();
+  const currency = membership.organization.currency;
   const { id } = await params;
   const asset = await prisma.asset.findFirst({
     where: { id, organizationId: membership.organizationId },
@@ -71,13 +66,7 @@ export default async function AssetDetail({
     title: record.title,
     description: record.description,
     vendor: record.vendor,
-    cost:
-      record.cost == null
-        ? null
-        : new Intl.NumberFormat("en-NG", {
-            style: "currency",
-            currency: "NGN",
-          }).format(Number(record.cost)),
+    cost: record.cost == null ? null : formatMoney(currency, record.cost),
     performedAt: record.performedAt.toLocaleDateString("en-NG"),
     nextDueAt: record.nextDueAt?.toLocaleDateString("en-NG") ?? null,
     costValue: record.cost?.toString() ?? "",
@@ -86,7 +75,7 @@ export default async function AssetDetail({
   }));
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 lg:px-10">
+    <>
       <Link
         href="/dashboard/assets"
         className="text-sm text-slate-400 hover:text-white"
@@ -140,10 +129,7 @@ export default async function AssetDetail({
                 "Purchase cost",
                 asset.purchaseCost == null
                   ? null
-                  : new Intl.NumberFormat("en-NG", {
-                      style: "currency",
-                      currency: "NGN",
-                    }).format(Number(asset.purchaseCost)),
+                  : formatMoney(currency, asset.purchaseCost),
               ],
             ].map(([label, value]) => (
               <div key={String(label)}>
@@ -239,6 +225,7 @@ export default async function AssetDetail({
           records={maintenanceViews}
           canManage={canEdit}
           canDelete={canDelete}
+          currency={currency}
         />
       </div>
 
@@ -259,7 +246,7 @@ export default async function AssetDetail({
           </div>
         </section>
       )}
-    </main>
+    </>
   );
 }
 

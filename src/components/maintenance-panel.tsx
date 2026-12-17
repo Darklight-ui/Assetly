@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Pencil, Trash2, Wrench, X } from "lucide-react";
+import { currencySymbol } from "@/lib/format";
 
 export type MaintenanceView = {
   id: string;
@@ -41,12 +42,15 @@ export function MaintenancePanel({
   records,
   canManage,
   canDelete,
+  currency,
 }: {
   assetId: string;
   records: MaintenanceView[];
   canManage: boolean;
   canDelete: boolean;
+  currency: string;
 }) {
+  const money = currencySymbol(currency);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -103,35 +107,40 @@ export function MaintenancePanel({
     setFormBusy(true);
     setFormError("");
 
-    const response = await fetch(
-      editingId
-        ? `/api/maintenance/${editingId}`
-        : `/api/assets/${assetId}/maintenance`,
-      {
-        method: editingId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: form.title,
-          description: form.description || null,
-          vendor: form.vendor || null,
-          cost: form.cost === "" ? null : Number(form.cost),
-          performedAt: form.performedAt || null,
-          nextDueAt: form.nextDueAt || null,
-        }),
-      },
-    );
-    const data = await response.json().catch(() => ({}));
-    setFormBusy(false);
+    try {
+      const response = await fetch(
+        editingId
+          ? `/api/maintenance/${editingId}`
+          : `/api/assets/${assetId}/maintenance`,
+        {
+          method: editingId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: form.title,
+            description: form.description || null,
+            vendor: form.vendor || null,
+            cost: form.cost === "" ? null : Number(form.cost),
+            performedAt: form.performedAt || null,
+            nextDueAt: form.nextDueAt || null,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setFormError(data.error ?? "Could not save the maintenance record.");
-      return;
+      if (!response.ok) {
+        setFormError(data.error ?? "Could not save the maintenance record.");
+        return;
+      }
+
+      setOpen(false);
+      setEditingId(null);
+      setForm(emptyForm);
+      router.refresh();
+    } catch {
+      setFormError("Could not save the maintenance record. Check your connection and try again.");
+    } finally {
+      setFormBusy(false);
     }
-
-    setOpen(false);
-    setEditingId(null);
-    setForm(emptyForm);
-    router.refresh();
   }
 
   async function remove(recordId: string) {
@@ -143,19 +152,24 @@ export function MaintenancePanel({
 
     setDeletingId(recordId);
     setListError("");
-    const response = await fetch(`/api/maintenance/${recordId}`, {
-      method: "DELETE",
-    });
-    const data = await response.json().catch(() => ({}));
-    setDeletingId(null);
+    try {
+      const response = await fetch(`/api/maintenance/${recordId}`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setListError(data.error ?? "Could not delete the maintenance record.");
-      return;
+      if (!response.ok) {
+        setListError(data.error ?? "Could not delete the maintenance record.");
+        return;
+      }
+
+      setConfirmingId(null);
+      router.refresh();
+    } catch {
+      setListError("Could not delete the maintenance record. Check your connection and try again.");
+    } finally {
+      setDeletingId(null);
     }
-
-    setConfirmingId(null);
-    router.refresh();
   }
 
   return (
@@ -348,7 +362,7 @@ export function MaintenancePanel({
                 />
               </label>
               <label className="block text-sm text-slate-300">
-                Cost (₦)
+                Cost ({money})
                 <input
                   type="number"
                   min={0}

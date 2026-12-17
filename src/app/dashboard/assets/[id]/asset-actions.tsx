@@ -38,19 +38,24 @@ export function ConditionQuickActions({
     setPending(condition);
     setError("");
 
-    const response = await fetch(`/api/assets/${assetId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ condition }),
-    });
-    const data = await response.json().catch(() => ({}));
-    setPending(null);
+    try {
+      const response = await fetch(`/api/assets/${assetId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ condition }),
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setError(data.error ?? "Could not update condition.");
-      return;
+      if (!response.ok) {
+        setError(data.error ?? "Could not update condition.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Could not update condition. Check your connection and try again.");
+    } finally {
+      setPending(null);
     }
-    router.refresh();
   }
 
   return (
@@ -117,19 +122,24 @@ export function DeleteAssetButton({
     setBusy(true);
     setError("");
 
-    const response = await fetch(`/api/assets/${assetId}`, {
-      method: "DELETE",
-    });
-    const data = await response.json().catch(() => ({}));
-    setBusy(false);
+    try {
+      const response = await fetch(`/api/assets/${assetId}`, {
+        method: "DELETE",
+      });
+      const data = await response.json().catch(() => ({}));
 
-    if (!response.ok) {
-      setError(data.error ?? "Could not delete asset.");
-      return;
+      if (!response.ok) {
+        setError(data.error ?? "Could not delete asset.");
+        return;
+      }
+
+      router.replace("/dashboard/assets");
+      router.refresh();
+    } catch {
+      setError("Could not delete asset. Check your connection and try again.");
+    } finally {
+      setBusy(false);
     }
-
-    router.replace("/dashboard/assets");
-    router.refresh();
   }
 
   return (

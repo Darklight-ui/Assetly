@@ -1,17 +1,11 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { canManage, getActiveMembership } from "@/lib/organization";
+import { canManage, requireMembership } from "@/lib/organization";
 import { TaxonomyManager } from "@/components/taxonomy-manager";
 
 export default async function CategoriesPage() {
-  const session = await auth();
-  const userId = (session?.user as { id?: string } | undefined)?.id;
-  if (!userId) redirect("/login");
-
-  const membership = await getActiveMembership(userId);
-  if (!membership) redirect("/register");
+  const { membership } = await requireMembership();
 
   const categories = await prisma.assetCategory.findMany({
     where: { organizationId: membership.organizationId },
@@ -27,9 +21,10 @@ export default async function CategoriesPage() {
   }));
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 lg:px-10">
+    <>
       <Link href="/dashboard" className="text-sm text-slate-400 hover:text-white">
-        ← Dashboard
+        <ArrowLeft className="mr-2 inline" size={15} />
+        Dashboard
       </Link>
       <header className="mt-6">
         <p className="text-xs uppercase tracking-[.18em] text-blue-300">
@@ -46,6 +41,6 @@ export default async function CategoriesPage() {
         items={items}
         canManage={canManage(membership.role)}
       />
-    </main>
+    </>
   );
 }
