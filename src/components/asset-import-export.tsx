@@ -80,8 +80,11 @@ export function AssetImportExport({ onImported }: { onImported?: () => void }) {
       {open && (
         <div className="border-t border-white/[.07] p-4">
           <div className="flex flex-wrap gap-2">
+            {/* API route serving a CSV file download, not a page navigation. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/api/assets/import"
+              download
               className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/[.04]"
             >
               <Download size={13} />

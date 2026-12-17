@@ -287,7 +287,7 @@ function sortInsights(insights: Insight[]): Insight[] {
   );
 }
 
-/** Quantity columns that should always add up to the recorded total. */
+/** Assets whose condition counts add up to more units than the record holds. */
 async function findQuantityMismatches(organizationId: string): Promise<Insight[]> {
   const rows = await prisma.asset.findMany({
     where: { organizationId },
@@ -303,8 +303,11 @@ async function findQuantityMismatches(organizationId: string): Promise<Insight[]
     take: 5000,
   });
 
+  // The create/update rules only require good + damaged + unaccounted to be *at
+  // most* the total, so a partial count is legitimate. Only an over-count (which
+  // the API rejects but legacy or imported rows can still hold) is an anomaly.
   const mismatched = rows.filter(
-    (row) => row.quantityGood + row.quantityDamaged + row.quantityUnaccounted !== row.quantity,
+    (row) => row.quantityGood + row.quantityDamaged + row.quantityUnaccounted > row.quantity,
   );
   if (!mismatched.length) return [];
 
@@ -313,8 +316,8 @@ async function findQuantityMismatches(organizationId: string): Promise<Insight[]
       id: "quantity-mismatch",
       severity: "medium",
       category: "data-quality",
-      title: `${mismatched.length} asset${mismatched.length === 1 ? "" : "s"} have inconsistent quantity counts`,
-      detail: `Good + damaged + unaccounted does not equal the total for ${mismatched
+      title: `${mismatched.length} asset${mismatched.length === 1 ? "" : "s"} have more condition units than their total`,
+      detail: `Good + damaged + unaccounted exceeds the total quantity for ${mismatched
         .slice(0, limits.sample)
         .map((row) => row.name)
         .join(", ")}${mismatched.length > limits.sample ? " and others" : ""}.`,

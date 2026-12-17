@@ -182,6 +182,17 @@ export default function AssetsPage() {
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
 
+  // After a bulk action or an import, refresh whichever list is on screen. The
+  // basic list refetches on `reloadKey`; AI results live in their own state, so
+  // they have to be re-requested with the query that produced them.
+  function refreshResults() {
+    if (mode === "ai" && appliedQuery) {
+      void searchWithAi(appliedQuery, aiResult?.pagination.page ?? 1);
+      return;
+    }
+    setReloadKey((key) => key + 1);
+  }
+
   function toggleAll() {
     setSelectedIds((current) =>
       allVisibleSelected
@@ -229,7 +240,7 @@ export default function AssetsPage() {
       </header>
 
       <div className="mt-5">
-        <AssetImportExport onImported={() => setReloadKey((key) => key + 1)} />
+        <AssetImportExport onImported={refreshResults} />
       </div>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -399,7 +410,7 @@ export default function AssetsPage() {
       <BulkActionsBar
         selectedIds={selectedIds}
         onClear={() => setSelectedIds([])}
-        onApplied={() => setReloadKey((key) => key + 1)}
+        onApplied={refreshResults}
         categories={categories}
         locations={locations}
         canDelete={isAdmin}

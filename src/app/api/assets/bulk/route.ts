@@ -108,7 +108,9 @@ export async function POST(request: Request) {
         }
         await tx.asset.deleteMany({ where: { id: { in: ids }, organizationId } });
       } else {
-        const data: Prisma.AssetUpdateManyMutationInput = {};
+        // The `categoryId`/`locationId` scalar columns only exist on the
+        // unchecked input type; the checked one takes relation writes instead.
+        const data: Prisma.AssetUncheckedUpdateManyInput = {};
         if (condition !== undefined) data.condition = condition;
         if (categoryId !== undefined) data.categoryId = categoryId || null;
         if (locationId !== undefined) data.locationId = locationId || null;
