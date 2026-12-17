@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import type { Session } from "next-auth";
 import type { Role } from "@prisma/client";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 
@@ -46,7 +47,6 @@ export async function getContext() {
   return { userId, membership, organization: membership.organization } as const;
 }
 
-type Session = NonNullable<Awaited<ReturnType<typeof auth>>>;
 type Membership = NonNullable<Awaited<ReturnType<typeof getActiveMembership>>>;
 
 export type SessionContext = {
